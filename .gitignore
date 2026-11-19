@@ -1,0 +1,23 @@
+# Maxfiy kalitlar — HECH QACHON git'ga tushmasin
+.env
+.env.*
+!.env.example
+
+# Python
+venv/
+.venv/
+__pycache__/
+*.pyc
+
+# Yaratiladigan ma'lumotlar (audio, kesh, eski fayllar)
+data/
+*.log
+
+# Katta binar fayllar
+tools/*.exe
+
+# Muharrir / OS
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

@@ -1,0 +1,6 @@
+aiogram>=3.13
+google-genai>=1.0
+python-dotenv>=1.0
+asyncpg>=0.30
+# Savollar va namuna javoblarni ovozda yuborish
+gTTS>=2.5

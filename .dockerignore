@@ -1,0 +1,15 @@
+.env
+.env.*
+!.env.example
+venv/
+.venv/
+__pycache__/
+*.pyc
+.git/
+.gitignore
+data/
+tools/
+.vscode/
+*.log
+*.zip
+start.bat

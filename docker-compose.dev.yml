@@ -1,0 +1,23 @@
+# Development: kod jonli ulanadi (qayta build shart emas), baza porti ochiq, HTTPS tunnel bor.
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+#   Tunnel manzili:  docker compose -f docker-compose.yml -f docker-compose.dev.yml logs tunnel | findstr trycloudflare
+# Kod o'zgarganda:   docker compose restart app
+
+services:
+  db:
+    ports:
+      - "127.0.0.1:5433:5432"        # lokal psql/DBeaver uchun (5432 lokal PostgreSQL bilan to'qnashmasin)
+
+  app:
+    volumes:
+      - ./app:/srv/parvoz/app:ro
+      - ./webapp:/srv/parvoz/webapp:ro
+      - ./data:/srv/parvoz/data
+
+  tunnel:                            # bepul Cloudflare quick tunnel → https://....trycloudflare.com
+    image: cloudflare/cloudflared:2024.12.2
+    command: tunnel --no-autoupdate --url http://app:8080
+    depends_on:
+      app:
+        condition: service_healthy
+    restart: unless-stopped

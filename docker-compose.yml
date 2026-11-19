@@ -1,0 +1,48 @@
+# Parvoz IELTS — production sozlamalari.
+#   Ishga tushirish:   docker compose up -d --build
+#   Loglar:            docker compose logs -f app
+#   To'xtatish:        docker compose down        (ma'lumotlar volume'da qoladi)
+#
+# Maxfiy kalitlar faqat .env faylidan o'qiladi va image ichiga yozilmaydi (.dockerignore).
+
+name: parvoz
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-parvoz}
+      POSTGRES_USER: ${POSTGRES_USER:-parvoz}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?.env faylida POSTGRES_PASSWORD yozilmagan}
+    volumes:
+      - pgdata:/var/lib/postgresql/data          # konteyner o'chsa ham ma'lumot saqlanadi
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    # port tashqariga ochilmagan — faqat app konteyneri ulanadi (ichki tarmoq)
+
+  app:
+    build: .
+    image: parvoz-app:local
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      # .env dagi localhost manzilini konteynerlar tarmog'idagi "db" bilan almashtiramiz
+      DATABASE_URL: postgresql://${POSTGRES_USER:-parvoz}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-parvoz}
+      WEBAPP_HOST: 0.0.0.0
+      WEBAPP_PORT: "8080"
+      WEBAPP_DEV_USER: ""                         # productionda brauzer-test rejimi o'chiq
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8080:8080"                     # faqat shu kompyuterdan; tashqariga tunnel/proxy orqali
+    volumes:
+      - appdata:/srv/parvoz/data                  # listening audio, usage.json
+
+volumes:
+  pgdata:
+  appdata:
