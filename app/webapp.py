@@ -554,7 +554,7 @@ async def api_ls_test(request: web.Request):
 
 @routes.get("/api/listening/{id}/audio")
 async def api_ls_audio(request: web.Request):
-    m = ai.listening.get(request.match_info["id"])
+    m = await ai.listening.get(request.match_info["id"])
     if not m or not ai.listening.audio_path(m).exists():
         raise ApiError(404, "Audio topilmadi")
     return web.FileResponse(ai.listening.audio_path(m), headers={"Content-Type": "audio/wav"})
@@ -563,14 +563,14 @@ async def api_ls_audio(request: web.Request):
 @routes.post("/api/listening/result")
 async def api_ls_result(request: web.Request):
     data = await read_json(request)
-    m = ai.listening.get(text_field(data, "id", 40, required=True))
+    m = await ai.listening.get(text_field(data, "id", 40, required=True))
     if not m:
         raise ApiError(404, "Test topilmadi")
     correct, total = data.get("correct"), data.get("total")
     if not all(isinstance(x, int) and not isinstance(x, bool) for x in (correct, total)) or not 0 <= correct <= total <= 20:
         raise ApiError(400, "Natija noto'g'ri")
     uid = uid_of(request)
-    ai.listening.mark_seen(uid, m["id"])
+    await ai.listening.mark_seen(uid, m["id"])
     await db.add_result(uid, "Listening", None, m["title"], correct=correct, total=total)
     return web.json_response({"ok": True})
 
@@ -599,7 +599,7 @@ async def api_advice(request: web.Request):
 async def api_admin_usage(request: web.Request):
     if not is_admin(request):
         raise ApiError(403, "Faqat administrator uchun")
-    rep = ai.usage.USAGE.report() if ai.usage.USAGE else {}
+    rep = await ai.usage.USAGE.report() if ai.usage.USAGE else {}
     return web.json_response(rep)
 
 
@@ -642,6 +642,7 @@ if __name__ == "__main__":
 
     async def _main():
         await db.init(os.environ["DATABASE_URL"])
+        await ai.attach_db(db)
         dev_uid = int(os.getenv("WEBAPP_DEV_USER", "0") or 0)
         if not dev_uid:
             log.warning("WEBAPP_DEV_USER berilmagan — brauzerda 'Telegram orqali oching' chiqadi")
@@ -650,6 +651,7 @@ if __name__ == "__main__":
             await asyncio.Event().wait()
         finally:
             await runner.cleanup()
+            await ai.shutdown()
             await db.close()
 
     try:

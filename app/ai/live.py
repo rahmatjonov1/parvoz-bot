@@ -70,6 +70,8 @@ def _finish(sid: str, client_usage: dict | None = None) -> float:
     used = min(time.monotonic() - s["started"], s["max_sec"])
     if usage.USAGE:
         usage.USAGE.add_live_seconds(s["uid"], used)
+        if usage.USAGE.store:
+            usage.USAGE.spawn(usage.USAGE.store.live_session_end(sid, int(used)))
         u = client_usage or {}
 
         def n(k, cap=2_000_000):
@@ -153,6 +155,9 @@ async def create_session(uid: int, mode: int, cefr: str, *, session_id: str | No
         if not resume_handle:
             _SESSIONS.pop(session_id, None)
         raise AIError("Jonli suhbatni boshlab bo'lmadi, birozdan keyin urinib ko'ring.")
+    if usage.USAGE and usage.USAGE.store and not resume_handle and _SESSIONS.get(session_id, {}).get("logged") is None:
+        _SESSIONS[session_id]["logged"] = True
+        await usage.USAGE.store.live_session_start(session_id, uid, mode, cefr, S.live, remaining)
     return {"session_id": session_id, "token": tok.name, "model": f"models/{S.live}",
             "ws_url": WS_URL, "seconds_left": remaining, "mode": mode, "mode_name": MODES[mode]}
 

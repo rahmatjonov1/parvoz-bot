@@ -1,17 +1,17 @@
 """
 AI ishlatilishini hisoblash va limitlar.
 
-Har bir chaqiruv: foydalanuvchi, model, tokenlar, audio soniyalar, xato — kun bo'yicha yig'iladi.
-Hozircha `data/usage.json` da saqlanadi (bazaga ko'chirish 7-bosqichda, ruxsat bilan).
+* Har bir chaqiruv `ai_usage` jadvaliga yoziladi (fonda, paket bilan — so'rovni sekinlashtirmaydi).
+* Limitlarni tez tekshirish uchun bugungi hisoblagichlar xotirada; bot yonganda bazadan tiklanadi.
+* Jonli suhbat vaqti `ai_sessions`, yangi Listening soni `listening_materials` jadvalidan hisoblanadi.
+* Baza ulanmagan bo'lsa (masalan, alohida skript) — faqat xotirada ishlaydi.
 
-Joriy foydalanuvchi `contextvars` orqali uzatiladi: webapp/bot so'rov boshida `set_user(uid)` qiladi,
-shuning uchun AI funksiyalariga uid parametrini qo'shish shart emas.
+Joriy foydalanuvchi `contextvars` orqali uzatiladi: webapp/bot so'rov boshida `set_user(uid)` qiladi.
 """
+import asyncio
 import contextvars
 import json
 import logging
-import threading
-import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -30,9 +30,18 @@ class LimitError(RuntimeError):
     """Foydalanuvchiga ko'rsatiladigan limit xabari."""
 
 
-def _today() -> str:
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def day_start(t: datetime | None = None) -> datetime:
     # Google bepul limiti Tinch okeani vaqti bilan yangilanadi; biz soddalik uchun UTC kunini olamiz
-    return datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    t = t or _now()
+    return t.replace(hour=0, minute=0, second=0, microsecond=0)
+
+
+def month_start(t: datetime | None = None) -> datetime:
+    return day_start(t).replace(day=1)
 
 
 def estimate_cost(model: str, in_tok: int = 0, out_tok: int = 0, in_audio_tok: int = 0, out_audio_tok: int = 0) -> float:
@@ -45,74 +54,144 @@ def estimate_cost(model: str, in_tok: int = 0, out_tok: int = 0, in_audio_tok: i
     return usd / 1_000_000
 
 
-class Usage:
-    KEEP_DAYS = 62
+def _blank() -> dict:
+    return {"req": 0, "text": 0, "live_sec": 0.0, "listening_new": 0, "cost": 0.0}
 
-    def __init__(self, path: Path):
-        self.path = path
-        self.lock = threading.Lock()
-        self._dirty_at = 0.0
+
+class Usage:
+    MAX_PENDING = 2000
+
+    def __init__(self, legacy_json: Path | None = None):
+        self.store = None                    # db moduli (attach() dan keyin)
+        self.legacy_json = legacy_json
+        self.day = day_start()
+        self.month = month_start()
+        self.users: dict[int, dict] = {}     # bugungi hisoblagichlar
+        self.month_cost = 0.0
+        self.pending: list[dict] = []        # bazaga yozilmagan qatorlar
+        self._flush_task: asyncio.Task | None = None
+        self._bg: set[asyncio.Task] = set()
+
+    # ---------------- baza ----------------
+    async def attach(self, store):
+        """db.init() dan keyin chaqiriladi: eski JSON'ni import qiladi va hisoblagichlarni tiklaydi."""
+        self.store = store
+        await store.live_sessions_close_stale()
+        await self._import_legacy()
+        await self.reload()
+        await self.flush()
+
+    async def reload(self):
+        self.day, self.month = day_start(), month_start()
+        if self.store:
+            self.users, self.month_cost = await self.store.usage_counters(self.day, self.month)
+
+    async def _import_legacy(self):
+        p = self.legacy_json
+        if not p or not p.exists():
+            return
         try:
-            self.data = json.loads(path.read_text("utf-8"))
-        except (FileNotFoundError, json.JSONDecodeError):
-            self.data = {"days": {}}
-        self.data.setdefault("days", {})
+            data = json.loads(p.read_text("utf-8"))
+        except (OSError, json.JSONDecodeError) as ex:
+            log.warning("%s o'qilmadi: %s", p, ex)
+            return
+        rows = []
+        for day, d in data.get("days", {}).items():
+            at = datetime.fromisoformat(day).replace(hour=12, tzinfo=timezone.utc)
+            for model, m in d.get("models", {}).items():
+                rows.append({"created_at": at, "user_id": 0, "task": "imported", "model": model,
+                             "requests": int(m.get("req", 0)), "errors": int(m.get("err", 0)),
+                             "in_tokens": int(m.get("in", 0)), "out_tokens": int(m.get("out", 0)),
+                             "audio_sec": float(m.get("audio_sec", 0)), "cost_usd": float(m.get("cost", 0)),
+                             "error": None})
+        await self.store.usage_insert_many(rows)
+        p.rename(p.with_suffix(".json.migrated"))
+        log.info("usage.json → ai_usage: %d qator ko'chirildi", len(rows))
+
+    def _roll(self):
+        if day_start() != self.day:
+            self.day, self.users = day_start(), {}
+        if month_start() != self.month:
+            self.month, self.month_cost = month_start(), 0.0
+
+    def spawn(self, coro):
+        """Fon vazifasi (so'rovni kutmasdan bazaga yozish)."""
+        try:
+            t = asyncio.get_running_loop().create_task(coro)
+        except RuntimeError:
+            coro.close()
+            return
+        self._bg.add(t)
+        t.add_done_callback(self._bg.discard)
+
+    def _schedule_flush(self):
+        if self.store and (self._flush_task is None or self._flush_task.done()):
+            try:
+                self._flush_task = asyncio.get_running_loop().create_task(self._flush_soon())
+            except RuntimeError:
+                pass
+
+    async def _flush_soon(self):
+        await asyncio.sleep(1)               # 1 soniya ichidagi qatorlar bitta paketda
+        await self.flush()
+
+    async def flush(self):
+        if not self.store or not self.pending:
+            return
+        rows, self.pending = self.pending, []
+        try:
+            await self.store.usage_insert_many(rows)
+        except Exception as ex:
+            log.warning("ai_usage yozilmadi (%d qator, keyin qayta urinamiz): %s", len(rows), ex)
+            self.pending = (rows + self.pending)[-self.MAX_PENDING:]
+
+    async def close(self):
+        if self._flush_task and not self._flush_task.done():
+            self._flush_task.cancel()
+        if self._bg:
+            await asyncio.gather(*self._bg, return_exceptions=True)
+        await self.flush()
 
     # ---------------- yozish ----------------
-    def _day(self, day: str | None = None) -> dict:
-        return self.data["days"].setdefault(day or _today(), {"models": {}, "users": {}, "errors": []})
+    def _u(self, uid: int) -> dict:
+        self._roll()
+        return self.users.setdefault(int(uid or 0), _blank())
 
     def record(self, task: str, model: str, *, in_tok: int = 0, out_tok: int = 0,
                in_audio_tok: int = 0, out_audio_tok: int = 0, audio_sec: float = 0.0,
                error: str | None = None, uid: int | None = None):
-        uid = current_user.get() if uid is None else uid
+        uid = current_user.get() if uid is None else int(uid or 0)
         cost = 0.0 if error else estimate_cost(model, in_tok, out_tok, in_audio_tok, out_audio_tok)
-        with self.lock:
-            d = self._day()
-            m = d["models"].setdefault(model, {"req": 0, "err": 0, "in": 0, "out": 0, "audio_sec": 0.0, "cost": 0.0, "tasks": {}})
-            m["req"] += 1
-            m["tasks"][task] = m["tasks"].get(task, 0) + 1
-            if error:
-                m["err"] += 1
-                d["errors"] = (d["errors"] + [{"t": datetime.now(timezone.utc).strftime("%H:%M:%S"), "model": model,
-                                               "task": task, "uid": uid, "error": error[:160]}])[-50:]
-            else:
-                m["in"] += in_tok + in_audio_tok
-                m["out"] += out_tok + out_audio_tok
-                m["audio_sec"] = round(m["audio_sec"] + audio_sec, 1)
-                m["cost"] = round(m["cost"] + cost, 6)
-            u = d["users"].setdefault(str(uid), {"req": 0, "text": 0, "live_sec": 0.0, "listening_new": 0, "cost": 0.0})
-            u["req"] += 1
-            if task in ("text", "transcribe"):
-                u["text"] += 1
-            u["cost"] = round(u["cost"] + cost, 6)
-        self._save_soon()
+        u = self._u(uid)
+        u["req"] += 1
+        if task in ("text", "transcribe") and not error:
+            u["text"] += 1
+        u["cost"] += cost
+        self.month_cost += cost
+        self.pending.append({"created_at": _now(), "user_id": uid, "task": task, "model": model,
+                             "requests": 1, "errors": 1 if error else 0,
+                             "in_tokens": in_tok + in_audio_tok, "out_tokens": out_tok + out_audio_tok,
+                             "audio_sec": round(audio_sec, 1), "cost_usd": round(cost, 6),
+                             "error": error[:500] if error else None})
+        if len(self.pending) > self.MAX_PENDING:
+            self.pending = self.pending[-self.MAX_PENDING:]
+        self._schedule_flush()
 
     def add_live_seconds(self, uid: int, seconds: float):
-        with self.lock:
-            u = self._day()["users"].setdefault(str(uid), {"req": 0, "text": 0, "live_sec": 0.0, "listening_new": 0, "cost": 0.0})
-            u["live_sec"] = round(u["live_sec"] + max(0.0, seconds), 1)
-        self._save_soon()
+        self._u(uid)["live_sec"] += max(0.0, seconds)
 
     def add_listening_new(self, uid: int):
-        with self.lock:
-            u = self._day()["users"].setdefault(str(uid), {"req": 0, "text": 0, "live_sec": 0.0, "listening_new": 0, "cost": 0.0})
-            u["listening_new"] += 1
-        self._save_soon()
+        self._u(uid)["listening_new"] += 1
 
     # ---------------- limitlar ----------------
     def user_today(self, uid: int) -> dict:
-        return self.data["days"].get(_today(), {}).get("users", {}).get(str(uid),
-                                                                        {"req": 0, "text": 0, "live_sec": 0.0, "listening_new": 0, "cost": 0.0})
-
-    def month_cost(self) -> float:
-        prefix = _today()[:7]
-        return round(sum(m["cost"] for day, d in self.data["days"].items() if day.startswith(prefix)
-                         for m in d["models"].values()), 4)
+        self._roll()
+        return self.users.get(int(uid or 0), _blank())
 
     def check_budget(self):
         """Billing yoqilgan bo'lsa va oylik byudjet tugagan bo'lsa — barcha AI so'rovlarini to'xtatadi."""
-        if S.billing_enabled and self.month_cost() >= S.monthly_budget_usd:
+        self._roll()
+        if S.billing_enabled and self.month_cost >= S.monthly_budget_usd:
             raise LimitError("Bu oy uchun AI byudjeti tugadi. Administrator bilan bog'laning.")
 
     def check(self, kind: str, uid: int | None = None):
@@ -132,62 +211,31 @@ class Usage:
         return max(0, int(S.live_daily_min_per_user * 60 - self.user_today(uid)["live_sec"]))
 
     # ---------------- admin hisobot ----------------
-    def report(self, days: int = 30) -> dict:
-        with self.lock:
-            keys = sorted(self.data["days"])[-days:]
-            today = self.data["days"].get(_today(), {"models": {}, "users": {}, "errors": []})
-            per_day = []
-            for k in keys:
-                d = self.data["days"][k]
-                per_day.append({"day": k,
-                                "req": sum(m["req"] for m in d["models"].values()),
-                                "err": sum(m["err"] for m in d["models"].values()),
-                                "cost": round(sum(m["cost"] for m in d["models"].values()), 4),
-                                "live_min": round(sum(u["live_sec"] for u in d["users"].values()) / 60, 1)})
-            month = {}
-            prefix = _today()[:7]
-            for k, d in self.data["days"].items():
-                if not k.startswith(prefix):
-                    continue
-                for name, m in d["models"].items():
-                    a = month.setdefault(name, {"req": 0, "err": 0, "in": 0, "out": 0, "audio_sec": 0.0, "cost": 0.0})
-                    for f in a:
-                        a[f] = round(a[f] + m[f], 6)
-            users = sorted(({"uid": int(k), **v} for k, v in today["users"].items()), key=lambda x: -x["req"])[:50]
-            return {"today": _today(), "per_day": per_day, "month_models": month, "today_models": today["models"],
-                    "today_users": users, "errors": today["errors"][-20:], "month_cost": self.month_cost(),
-                    "settings": {"billing_enabled": S.billing_enabled, "monthly_budget_usd": S.monthly_budget_usd,
-                                 "text_daily_per_user": S.text_daily_per_user,
-                                 "live_session_max_min": S.live_session_max_min,
-                                 "live_daily_min_per_user": S.live_daily_min_per_user,
-                                 "listening_new_daily_per_user": S.listening_new_daily_per_user,
-                                 "models": {"teacher": S.teacher, "fallback": S.teacher_fallback,
-                                            "live": S.live, "tts": S.tts}}}
+    def _settings(self) -> dict:
+        return {"billing_enabled": S.billing_enabled, "monthly_budget_usd": S.monthly_budget_usd,
+                "text_daily_per_user": S.text_daily_per_user,
+                "live_session_max_min": S.live_session_max_min,
+                "live_daily_min_per_user": S.live_daily_min_per_user,
+                "listening_new_daily_per_user": S.listening_new_daily_per_user,
+                "models": {"teacher": S.teacher, "fallback": S.teacher_fallback,
+                           "live": S.live, "tts": S.tts, "tts_fallback": S.tts_fallback}}
 
-    # ---------------- saqlash ----------------
-    def _save_soon(self):
-        now = time.monotonic()
-        if now - self._dirty_at > 5:           # ko'pi bilan 5 soniyada bir marta diskka
-            self._dirty_at = now
-            self.save()
-
-    def save(self):
-        with self.lock:
-            keep = sorted(self.data["days"])[-self.KEEP_DAYS:]
-            self.data["days"] = {k: self.data["days"][k] for k in keep}
-            try:
-                self.path.parent.mkdir(parents=True, exist_ok=True)
-                tmp = self.path.with_suffix(".tmp")
-                tmp.write_text(json.dumps(self.data, ensure_ascii=False), "utf-8")
-                tmp.replace(self.path)
-            except OSError as ex:
-                log.warning("usage.json saqlanmadi: %s", ex)
+    async def report(self, days: int = 30) -> dict:
+        await self.flush()                   # oxirgi qatorlar ham hisobotga tushsin
+        self._roll()
+        base = {"today": self.day.date().isoformat(), "month_cost": round(self.month_cost, 4), "settings": self._settings()}
+        if not self.store:
+            return {**base, "per_day": [], "month_models": {}, "today_models": {}, "today_users": [], "errors": [],
+                    "live_month": {}, "listening_library": {}}
+        rep = await self.store.usage_report(self.day, self.month, days)
+        base["month_cost"] = round(sum(m["cost"] for m in rep["month_models"].values()), 4)
+        return {**base, **rep}
 
 
 USAGE: Usage | None = None
 
 
-def init(path: Path) -> Usage:
+def init(legacy_json: Path | None = None) -> Usage:
     global USAGE
-    USAGE = Usage(path)
+    USAGE = Usage(legacy_json)
     return USAGE

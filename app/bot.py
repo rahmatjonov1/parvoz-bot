@@ -510,6 +510,7 @@ async def on_text(m: Message):
 
 async def main():
     await db.init(DATABASE_URL, DATA_FILE)
+    await ai.attach_db(db)
     await bot.set_my_commands([
         BotCommand(command="start", description="Boshlash"),
         BotCommand(command="menu", description="Asosiy menyu"),
@@ -530,8 +531,8 @@ async def main():
         await dp.start_polling(bot)
     finally:
         await runner.cleanup()
+        await ai.shutdown()
         await db.close()
-        ai.shutdown()
 
 
 if __name__ == "__main__":

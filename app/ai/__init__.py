@@ -12,6 +12,7 @@ Tuzilma (har bir model o'z vazifasida):
 
 Eski kod uchun moslik: `ai.setup()`, `ai.tutor()`, `ai.tts()`, `ai.TTS_OK`, `ai.MODEL` ... avvalgidek ishlaydi.
 """
+import os
 from pathlib import Path
 
 from . import config, listening, live, router, tts as _tts, usage
@@ -35,10 +36,16 @@ def setup(api_key: str, model: str | None = None, model_fast: str | None = None,
     config.load(model, model_fast)
     MODEL, MODEL_FAST = S.teacher, S.teacher_fallback
     router.init_client(api_key)
-    d = data_dir or DATA
-    usage.init(d / "usage.json")
+    d = data_dir or Path(os.getenv("PARVOZ_DATA_DIR") or DATA)
+    usage.init(d / "usage.json")            # eski JSON (bo'lsa) attach_db() da bazaga ko'chiriladi
     _tts.init(d / "audio")
     listening.init(d / "listening")
+
+
+async def attach_db(store):
+    """db.init() dan keyin: ishlatilish/sessiya/listening ma'lumotlari PostgreSQL'da saqlanadi."""
+    await usage.USAGE.attach(store)
+    await listening.import_legacy()
 
 
 async def tts(text: str) -> bytes | None:
@@ -46,6 +53,7 @@ async def tts(text: str) -> bytes | None:
     return await _tts.quick(text)
 
 
-def shutdown():
+async def shutdown():
+    """Bazaga yozilmagan ishlatilish qatorlarini saqlaydi."""
     if usage.USAGE:
-        usage.USAGE.save()
+        await usage.USAGE.close()
