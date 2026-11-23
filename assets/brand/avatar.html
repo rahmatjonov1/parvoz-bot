@@ -1,0 +1,37 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@600;800&display=swap" rel="stylesheet">
+<style>
+  html,body{margin:0;width:640px;height:640px;overflow:hidden;background:#0D1F3F}
+  svg{display:block}
+</style></head>
+<body>
+<svg width="640" height="640" viewBox="0 0 640 640" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="45%" r="70%">
+      <stop offset="0" stop-color="#12284F"/>
+      <stop offset="1" stop-color="#0B1A36"/>
+    </radialGradient>
+  </defs>
+  <rect width="640" height="640" fill="url(#bg)"/>
+  <circle cx="320" cy="300" r="238" fill="none" stroke="#2A4272" stroke-width="2" opacity=".8"/>
+  <circle cx="320" cy="300" r="178" fill="none" stroke="#2A4272" stroke-width="2" opacity=".8"/>
+
+  <!-- dotted trail -->
+  <path d="M175 330 C 205 315, 235 285, 268 262" fill="none" stroke="#7F9CC8" stroke-width="5"
+        stroke-linecap="round" stroke-dasharray="0.1 14"/>
+
+  <!-- paper plane -->
+  <g transform="translate(278 145) scale(1.6)">
+    <polygon points="100,0 0,58 40,66" fill="#F5A623"/>
+    <polygon points="100,0 40,66 60,112" fill="#FBB431"/>
+    <polygon points="40,66 44,100 60,112" fill="#C97F14"/>
+    <line x1="100" y1="0" x2="40" y2="66" stroke="#0B1A36" stroke-width="2.2"/>
+  </g>
+
+  <text x="320" y="452" text-anchor="middle" font-family="Inter, Arial, sans-serif"
+        font-weight="800" font-size="112" fill="#FFFFFF" letter-spacing="2">IELTS</text>
+  <text x="326" y="510" text-anchor="middle" font-family="Inter, Arial, sans-serif"
+        font-weight="600" font-size="34" fill="#F5A623" letter-spacing="12">PARVOZ</text>
+</svg>
+</body></html>

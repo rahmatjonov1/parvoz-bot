@@ -1,5 +1,5 @@
 @echo off
-cd /d "%~dp0"
+cd /d "%~dp0.."
 rem PostgreSQL (conda bilan o'rnatilgan) ishlamayotgan bo'lsa yoqamiz
 set "PGBIN=%USERPROFILE%\pgsql\Library\bin"
 set "PGDATA=%USERPROFILE%\pgsql-data"

@@ -86,11 +86,11 @@ parvoz-bot/
 │   └── webapp.py       Mini ilova serveri (API)
 ├── webapp/           Mini ilova frontendi (HTML, CSS, JS)
 ├── data/             audio, listening, usage.json (git'ga tushmaydi)
-├── tools/            cloudflared.exe + config.yml (HTTPS tunnel)
+├── scripts/start.bat Bir bosishda ishga tushirish (Docker'siz)
+├── tools/            cloudflared.exe (HTTPS tunnel, git'ga tushmaydi)
 ├── Dockerfile, docker-compose.yml, docker-compose.dev.yml
 ├── .env              Maxfiy kalitlar (.env.example dan nusxa, git'ga tushmaydi)
-├── requirements.txt
-└── start.bat         Bir bosishda ishga tushirish (Docker'siz)
+└── requirements.txt
 ```
 
 | Fayl | Vazifasi |
@@ -99,7 +99,7 @@ parvoz-bot/
 | `webapp/js/live.js` | Jonli suhbat: WebSocket protokoli, mikrofon (16 kHz), karnay (24 kHz) |
 | `app/db.py` | PostgreSQL |
 | `app/webapp.py` | Ilova backend'i (aiohttp, bot bilan birga `http://127.0.0.1:8080`) |
-| `webapp/index.html`, `app.css` | Ilova qobig'i va dizayni |
+| `webapp/index.html`, `css/app.css` | Ilova qobig'i va dizayni |
 | `webapp/js/core.js` | API, ikonkalar, umumiy UI |
 | `webapp/js/main.js` | Sahifalar orasida yurish |
 | `webapp/js/pages/*.js` | Har bir bo'lim alohida modul |
@@ -119,7 +119,7 @@ va brauzerda `http://127.0.0.1:8080` ni oching. (Bot ishlayotgan bo'lsa, `WEBAPP
 **Telegram'da ochish:** Telegram faqat HTTPS manzilni qabul qiladi. Sinash uchun bepul tunnel:
 
 1. [cloudflared](https://github.com/cloudflare/cloudflared/releases/latest) dan `cloudflared-windows-amd64.exe` ni yuklab, `tools/cloudflared.exe` deb saqlang (allaqachon bor).
-2. Botni yoqing (`start.bat`), boshqa terminalda: `tools\cloudflared.exe tunnel --url http://localhost:8080`
+2. Botni yoqing (`scriptsstart.bat`), boshqa terminalda: `tools\cloudflared.exe tunnel --url http://localhost:8080`
 3. Chiqqan `https://....trycloudflare.com` manzilni `.env` ga yozing: `WEBAPP_URL=https://....trycloudflare.com`
 4. Botni qayta ishga tushiring — chatda **📱 Ilova** tugmasi paydo bo'ladi.
 

@@ -9,9 +9,45 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <link rel="stylesheet" href="/static/app.css">
+  <link rel="stylesheet" href="/static/css/app.css">
+  <style>
+    /* Kirish ekrani: ilova birinchi sahifani chizguncha ko'rinadi (main.js olib tashlaydi) */
+    #splash{position:fixed;inset:0;z-index:1000;display:flex;flex-direction:column;align-items:center;justify-content:center;
+      background:radial-gradient(120% 90% at 50% 38%,#173263 0%,#0B1A36 55%,#070b10 100%);
+      font-family:"Inter",-apple-system,"Segoe UI",Roboto,sans-serif;transition:opacity .45s ease,transform .45s ease}
+    #splash.out{opacity:0;transform:scale(1.04);pointer-events:none}
+    #splash .sp-art{position:relative;width:200px;height:170px}
+    #splash .sp-ring{position:absolute;left:50%;top:50%;border:1.5px solid rgba(127,156,200,.22);border-radius:50%;transform:translate(-50%,-50%)}
+    #splash .sp-plane{position:absolute;left:62px;top:14px;width:108px;animation:sp-fly 2.4s ease-in-out infinite}
+    #splash .sp-trail{position:absolute;left:8px;top:96px;width:80px;animation:sp-trail 2.4s ease-in-out infinite}
+    #splash .sp-title{margin-top:18px;color:#fff;font-weight:800;font-size:52px;letter-spacing:1px;line-height:1}
+    #splash .sp-sub{margin-top:10px;color:#F5A623;font-weight:600;font-size:15px;letter-spacing:9px;padding-left:9px}
+    #splash .sp-bar{margin-top:34px;width:120px;height:3px;border-radius:3px;background:rgba(255,255,255,.08);overflow:hidden}
+    #splash .sp-bar i{display:block;width:40%;height:100%;border-radius:3px;background:#F5A623;animation:sp-load 1.1s ease-in-out infinite}
+    @keyframes sp-fly{0%,100%{transform:translate(0,0) rotate(0)}50%{transform:translate(4px,-8px) rotate(-3deg)}}
+    @keyframes sp-trail{0%,100%{opacity:.9}50%{opacity:.45}}
+    @keyframes sp-load{0%{transform:translateX(-100%)}100%{transform:translateX(250%)}}
+    @media (prefers-reduced-motion:reduce){#splash *{animation:none!important}#splash{transition:opacity .2s}}
+  </style>
 </head>
 <body>
+  <div id="splash" aria-hidden="true">
+    <div class="sp-art">
+      <span class="sp-ring" style="width:190px;height:190px"></span>
+      <span class="sp-ring" style="width:136px;height:136px"></span>
+      <svg class="sp-trail" viewBox="0 0 80 50"><path d="M4 44 C 24 38, 46 24, 74 6" fill="none" stroke="#7F9CC8" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="0.1 9"/></svg>
+      <svg class="sp-plane" viewBox="0 0 100 112">
+        <polygon points="100,0 0,58 40,66" fill="#F5A623"/>
+        <polygon points="100,0 40,66 60,112" fill="#FBB431"/>
+        <polygon points="40,66 44,100 60,112" fill="#C97F14"/>
+        <line x1="100" y1="0" x2="40" y2="66" stroke="#0B1A36" stroke-width="2"/>
+      </svg>
+    </div>
+    <div class="sp-title">IELTS</div>
+    <div class="sp-sub">PARVOZ</div>
+    <div class="sp-bar"><i></i></div>
+  </div>
+  <script>setTimeout(function(){var s=document.getElementById("splash");if(s)s.remove()},8000)/* zaxira: main.js yuklanmasa ham ekran qotib qolmasin */</script>
   <div class="aurora" aria-hidden="true"></div>
 
   <main id="view" class="view"></main>

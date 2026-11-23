@@ -100,4 +100,15 @@ window.addEventListener("hashchange", route);
 const startTab = new URLSearchParams(location.search).get("tab") || tg?.initDataUnsafe?.start_param;
 if (!location.hash && startTab && PAGES[startTab]) history.replaceState(null, "", "#" + startTab);
 else if (!location.hash) history.replaceState(null, "", "#" + (store.get("tab") || "home"));
-route();
+route().finally(hideSplash);
+
+// Kirish ekrani: kamida ~1 soniya ko'rinadi (lip etib yo'qolmasin), keyin silliq yo'qoladi
+function hideSplash() {
+  const splash = document.getElementById("splash");
+  if (!splash) return;
+  const wait = Math.max(0, 1000 - performance.now());
+  setTimeout(() => {
+    splash.classList.add("out");
+    setTimeout(() => splash.remove(), 500);
+  }, wait);
+}

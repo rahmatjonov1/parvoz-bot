@@ -12,4 +12,4 @@ tools/
 .vscode/
 *.log
 *.zip
-start.bat
+scripts/

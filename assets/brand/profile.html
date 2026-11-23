@@ -1,0 +1,45 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@600;800&display=swap" rel="stylesheet">
+<style>html,body{margin:0;width:640px;height:640px;overflow:hidden;background:#0B1A36}svg{display:block}</style>
+</head><body>
+<svg width="640" height="640" viewBox="0 0 640 640" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="40%" r="75%">
+      <stop offset="0" stop-color="#173263"/>
+      <stop offset="1" stop-color="#0A1731"/>
+    </radialGradient>
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#3A6FC4" stop-opacity=".35"/>
+      <stop offset="1" stop-color="#3A6FC4" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="640" height="640" fill="url(#bg)"/>
+  <circle cx="330" cy="250" r="170" fill="url(#glow)"/>
+
+  <!-- orbit + flight path -->
+  <ellipse cx="320" cy="300" rx="250" ry="250" fill="none" stroke="#2A4272" stroke-width="2"/>
+  <path d="M120 420 C 180 400, 230 350, 270 300" fill="none" stroke="#7F9CC8" stroke-width="6"
+        stroke-linecap="round" stroke-dasharray="0.1 16"/>
+
+  <!-- large plane -->
+  <g transform="translate(250 105) scale(2.25)">
+    <polygon points="100,0 0,58 40,66" fill="#F5A623"/>
+    <polygon points="100,0 40,66 60,112" fill="#FBB431"/>
+    <polygon points="40,66 44,100 60,112" fill="#C97F14"/>
+    <line x1="100" y1="0" x2="40" y2="66" stroke="#0B1A36" stroke-width="2"/>
+  </g>
+
+  <!-- stars -->
+  <g fill="#FFFFFF">
+    <circle cx="170" cy="170" r="3" opacity=".7"/>
+    <circle cx="480" cy="390" r="2.5" opacity=".5"/>
+    <circle cx="210" cy="250" r="2" opacity=".5"/>
+    <circle cx="505" cy="160" r="2" opacity=".6"/>
+  </g>
+
+  <text x="326" y="500" text-anchor="middle" font-family="Inter, Arial, sans-serif"
+        font-weight="800" font-size="76" fill="#FFFFFF" letter-spacing="10">PARVOZ</text>
+  <rect x="268" y="524" width="104" height="5" rx="2.5" fill="#F5A623"/>
+</svg>
+</body></html>
